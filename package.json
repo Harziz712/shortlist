@@ -1,0 +1,27 @@
+{
+  "name": "shortlist",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @shortlist/web",
+    "build": "npm run build -w @shortlist/web",
+    "start": "npm run start -w @shortlist/web",
+    "demo": "node scripts/demo.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p packages/core && tsc --noEmit -p packages/db && tsc --noEmit -p apps/web",
+    "check": "npm run typecheck && npm test",
+    "db:generate": "drizzle-kit generate --config packages/db/drizzle.config.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

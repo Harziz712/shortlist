@@ -1,0 +1,131 @@
+{
+  "profile": {
+    "name": "Ada Example",
+    "email": "ada@example.com",
+    "phone": "+234 800 000 0000",
+    "city": "Lagos",
+    "country": {
+      "code": "NG",
+      "name": "Nigeria"
+    },
+    "utcOffset": 1,
+    "links": [],
+    "yearsExperience": 2,
+    "availability": "I’m available full time and can start in two weeks.",
+    "summary": "Software engineer with two years of experience building web apps in TypeScript and Node.js.",
+    "skills": [
+      {
+        "group": "Languages",
+        "items": [
+          "TypeScript",
+          "JavaScript",
+          "Python",
+          "SQL"
+        ]
+      },
+      {
+        "group": "Web",
+        "items": [
+          "React",
+          "Next.js",
+          "Tailwind CSS",
+          "Node.js",
+          "PostgreSQL",
+          "REST API design"
+        ]
+      },
+      {
+        "group": "Automation",
+        "items": [
+          "n8n",
+          "Make.com",
+          "Twilio",
+          "GoHighLevel",
+          "OpenAI API"
+        ]
+      }
+    ],
+    "experience": [
+      {
+        "id": "shop",
+        "title": "Software Engineer",
+        "company": "Example Shop",
+        "dates": "2025 – Present",
+        "intro": "At Example Shop",
+        "bullets": [
+          {
+            "id": "s1",
+            "text": "Built the checkout in Next.js and TypeScript, backed by a Node.js and PostgreSQL API."
+          },
+          {
+            "id": "s2",
+            "text": "Found and fixed a caching bug that showed customers old prices."
+          }
+        ]
+      },
+      {
+        "id": "studio",
+        "title": "Automation Developer",
+        "company": "Example Studio",
+        "dates": "2024 – 2025",
+        "intro": "At Example Studio",
+        "bullets": [
+          {
+            "id": "a1",
+            "label": "Voice assistant",
+            "text": "Built a phone line that answers bookings with Twilio and the OpenAI API."
+          },
+          {
+            "id": "a2",
+            "label": "CRM setup",
+            "text": "Set up GoHighLevel pipelines and n8n workflows for five clients."
+          }
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "id": "tracker",
+        "title": "Budget tracker",
+        "company": "React, TypeScript",
+        "dates": "",
+        "intro": "On my budget tracker",
+        "bullets": [
+          {
+            "id": "t1",
+            "text": "Built an offline-friendly budget app in React."
+          }
+        ]
+      }
+    ],
+    "education": [
+      "B.Sc. Computer Science, Example University, 2024"
+    ],
+    "certifications": []
+  },
+  "tracks": [
+    {
+      "id": "software",
+      "name": "Software engineering",
+      "minScore": 50,
+      "enabled": true,
+      "titles": [
+        "Frontend engineer",
+        "Full stack engineer",
+        "Software engineer"
+      ],
+      "summary": ""
+    },
+    {
+      "id": "automation",
+      "name": "AI automation",
+      "minScore": 45,
+      "enabled": true,
+      "titles": [
+        "Automation specialist",
+        "AI automation engineer"
+      ],
+      "summary": ""
+    }
+  ]
+}
