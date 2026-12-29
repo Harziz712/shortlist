@@ -115,3 +115,24 @@ export function profileSkills(profile: Profile): Set<string> {
   for (const skill of [...found]) for (const extra of IMPLIES[skill] ?? []) found.add(extra);
   return found;
 }
+
+export interface Segment { text: string; skills: string[] }
+
+/** Splits text so the exact words that prove a skill can be highlighted. */
+export function markSkills(text: string, wanted: string[]): Segment[] {
+  const want = new Set(wanted);
+  const hits: { start: number; end: number; skill: string }[] = [];
+  for (const { name, patterns } of PATTERNS) {
+    const proves = [name, ...(IMPLIES[name] ?? [])].filter((s) => want.has(s));
+    if (!proves.length) continue;
+    for (const p of patterns) {
+      for (const m of text.matchAll(new RegExp(p.source, p.flags.includes("g") ? p.flags : `${p.flags}g`)))
+        for (const skill of proves) hits.push({ start: m.index, end: m.index + m[0].length, skill });
+    }
+  }
+  const cuts = [...new Set([0, text.length, ...hits.flatMap((h) => [h.start, h.end])])].sort((a, b) => a - b);
+  return cuts.slice(0, -1).map((start, i) => {
+    const end = cuts[i + 1]!;
+    return { text: text.slice(start, end), skills: [...new Set(hits.filter((h) => h.start <= start && h.end >= end).map((h) => h.skill))] };
+  });
+}

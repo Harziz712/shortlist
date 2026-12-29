@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, ne, or } from "drizzle-orm";
-import { boards, events, jobs, matches, profiles, tracks, type Status } from "@shortlist/db";
-import { profileSchema, trackSchema, writeDraft, type Draft, type Profile, type Track } from "@shortlist/core";
+import { boards, events, jobs, matches, profiles, tracks, type Status } from "@landoro/db";
+import { profileSchema, trackSchema, writeDraft, type Draft, type Profile, type Track } from "@landoro/core";
 import { currentUserId, db, ROOT } from "./env";
 
 export interface Account { userId: string; profile: Profile; dailyLimit: number; tracks: Track[] }
@@ -111,3 +111,8 @@ export async function lastSearch(userId: string) {
   return row ?? null;
 }
 
+
+/** What happened lately, newest first. */
+export async function recentEvents(userId: string, limit = 8) {
+  return (await db()).select().from(events).where(eq(events.userId, userId)).orderBy(desc(events.at)).limit(limit);
+}

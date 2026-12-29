@@ -1,5 +1,5 @@
 import { boolean, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
-import type { BoardProvider, Draft, Eligibility, Job, Profile, SourceId } from "@shortlist/core";
+import type { BoardProvider, Draft, Eligibility, Job, Profile, SourceId } from "@landoro/core";
 
 /** Every personal table carries userId, so adding accounts later needs no migration of the data model. */
 const when = (name: string) => timestamp(name, { withTimezone: true });

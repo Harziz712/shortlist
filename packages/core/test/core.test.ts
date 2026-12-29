@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import seed from "./fixtures/profile";
 import {
   bestScore, checkEligibility, dedupeKey, detectBoard, findSkills, htmlToText, parseAshby, parseGreenhouse, parseHimalayas,
-  parseLever, requiredYears, searchHimalayas, titleFit, unsupportedClaims, writeDraft, type Job,
+  parseLever, requiredYears, searchHimalayas, titleFit, unsupportedClaims, markSkills, writeDraft, type Job,
 } from "../src";
 
 const { profile, tracks } = seed;
@@ -122,4 +122,14 @@ describe("sources", () => {
     expect(htmlToText("<script>x</script><ul><li>A</li><li>B</li></ul>")).toBe("• A\n• B");
     expect(dedupeKey({ company: "Acme, Inc.", title: "Dev" })).toBe(dedupeKey({ company: "ACME", title: "dev" }));
   });
+});
+
+describe("highlighting", () => {
+  it("marks the exact words and loses no text", () => {
+    const text = "Built the checkout in Next.js and TypeScript.";
+    const parts = markSkills(text, ["Next.js", "React", "Go"]);
+    expect(parts.map((p) => p.text).join("")).toBe(text);
+    expect(parts.filter((p) => p.skills.length)).toEqual([{ text: "Next.js", skills: ["Next.js", "React"] }]);
+  });
+  it("handles empty text", () => expect(markSkills("", ["React"])).toEqual([]));
 });

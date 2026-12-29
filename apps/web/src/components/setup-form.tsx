@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import type { Experience, Profile, Track } from "@shortlist/core";
+import type { Experience, Profile, Track } from "@landoro/core";
 import { readCv, saveSetup, type Result } from "@/lib/actions";
 import { blankTrack } from "@/lib/blank";
 import { Message } from "./frame";

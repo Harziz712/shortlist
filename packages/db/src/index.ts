@@ -29,13 +29,13 @@ async function connect(root: string): Promise<Db> {
   return db;
 }
 
-const globals = globalThis as typeof globalThis & { __shortlistDb?: Promise<Db> };
+const globals = globalThis as typeof globalThis & { __landoroDb?: Promise<Db> };
 
 /** One connection per process, kept across hot reloads. */
 export function getDb(root: string): Promise<Db> {
-  globals.__shortlistDb ??= connect(root).catch((error) => {
-    globals.__shortlistDb = undefined;
+  globals.__landoroDb ??= connect(root).catch((error) => {
+    globals.__landoroDb = undefined;
     throw error;
   });
-  return globals.__shortlistDb;
+  return globals.__landoroDb;
 }

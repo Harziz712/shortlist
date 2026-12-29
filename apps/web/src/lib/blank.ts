@@ -1,4 +1,4 @@
-import type { Profile, Track } from "@shortlist/core";
+import type { Profile, Track } from "@landoro/core";
 
 export const blankProfile: Profile = {
   name: "", email: "", phone: "", city: "Lagos", country: { code: "NG", name: "Nigeria" }, utcOffset: 1, links: [],

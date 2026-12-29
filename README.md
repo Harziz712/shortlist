@@ -1,6 +1,6 @@
-# Shortlist (working name)
+# Landoro
 
-Finds jobs that match your tracks, removes ones that don't accept your country, and prepares a CV and letter for each. Nothing goes out without your approval.
+**Go get it.** Finds jobs that match your tracks, removes ones that don't accept your country, and prepares a CV and letter for each. Nothing goes out without your approval.
 
 ## Run it
 

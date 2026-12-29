@@ -1,4 +1,4 @@
-import type { Job } from "@shortlist/core";
+import type { Job } from "@landoro/core";
 
 /** Made-up jobs at made-up companies, used only by `npm run demo`. */
 const make = (n: number, days: number, job: Partial<Job> & Pick<Job, "title" | "company" | "description">): Job => ({

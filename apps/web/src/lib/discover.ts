@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
-import { boards, jobs, matches } from "@shortlist/db";
-import { bestScore, checkEligibility, dedupeKey, fetchBoard, searchHimalayas, type Job } from "@shortlist/core";
+import { boards, jobs, matches } from "@landoro/db";
+import { bestScore, checkEligibility, dedupeKey, fetchBoard, searchHimalayas, type Job } from "@landoro/core";
 import { db } from "./env";
 import { sampleJobs } from "./sample";
 import { getQueue, listBoards, logEvent, type Account } from "./store";
@@ -80,7 +80,7 @@ async function run(account: Account): Promise<SearchReport> {
     }
   };
 
-  if (process.env.SHORTLIST_DEMO) {
+  if (process.env.LANDORO_DEMO) {
     await gather("Samples", async () => sampleJobs());
   } else {
     const titles = [...new Set(account.tracks.filter((t) => t.enabled).flatMap((t) => t.titles))];

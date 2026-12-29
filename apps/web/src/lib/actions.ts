@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { extractText, getDocumentProxy } from "unpdf";
 import { z } from "zod";
-import { boards, STATUSES } from "@shortlist/db";
-import { detectBoard, profileSchema, readCvWithAi, trackSchema, writeDraftWithAi, type Profile } from "@shortlist/core";
+import { boards, STATUSES } from "@landoro/db";
+import { detectBoard, profileSchema, readCvWithAi, trackSchema, writeDraftWithAi, type Profile } from "@landoro/core";
 import { aiConfig, currentUserId, db } from "./env";
 import { findJobs, rematch } from "./discover";
 import { blankProfile } from "./blank";
@@ -47,7 +47,7 @@ export async function skipJob(jobId: number): Promise<Result> {
     return fail(error);
   }
   revalidatePath("/", "layout");
-  redirect("/");
+  redirect("/review");
 }
 
 export async function saveLetter(jobId: number, letter: string): Promise<Result> {
@@ -55,7 +55,7 @@ export async function saveLetter(jobId: number, letter: string): Promise<Result>
     const { account, row, userId, id } = await load(jobId);
     if (row.match.status !== "new") return { ok: false, message: "Approved applications can’t be edited." };
     await updateMatch(userId, id, { draft: { ...draftFor(account, row), coverLetter: z.string().min(1).max(10_000).parse(letter), writtenBy: "you" } });
-    revalidatePath("/");
+    revalidatePath("/", "layout");
     return { ok: true, message: "Saved" };
   } catch (error) {
     return fail(error);
@@ -71,7 +71,7 @@ export async function rewriteWithAi(jobId: number): Promise<Result> {
     const track = account.tracks.find((t) => t.id === row.match.trackId) ?? account.tracks[0];
     if (!track) return { ok: false, message: "Add a job track in Setup first." };
     await updateMatch(userId, id, { draft: await writeDraftWithAi(config, row.job, account.profile, track) });
-    revalidatePath("/");
+    revalidatePath("/", "layout");
     return { ok: true, message: "Rewritten. Read it through before you approve." };
   } catch (error) {
     return fail(error);

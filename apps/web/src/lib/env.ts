@@ -1,7 +1,7 @@
 import "server-only";
 import path from "node:path";
-import { getDb } from "@shortlist/db";
-import type { AiConfig } from "@shortlist/core";
+import { getDb } from "@landoro/db";
+import type { AiConfig } from "@landoro/core";
 
 export const ROOT = path.resolve(/* turbopackIgnore: true */ process.cwd(), "../..");
 export const db = () => getDb(ROOT);

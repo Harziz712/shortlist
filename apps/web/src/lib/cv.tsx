@@ -1,7 +1,7 @@
 import "server-only";
 import path from "node:path";
 import { Document, Font, Link, Page, renderToBuffer, StyleSheet, Text, View } from "@react-pdf/renderer";
-import type { Draft, Experience, Profile } from "@shortlist/core";
+import type { Draft, Experience, Profile } from "@landoro/core";
 import { ROOT } from "./env";
 
 // Noto Sans covers names with marks such as ẹ, ọ and ṣ, which the PDF built-in fonts drop.
