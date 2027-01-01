@@ -1,16 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { StatusSelect } from "@/components/status";
 import { plural } from "@/lib/format";
-import { getAccount, getApplications } from "@/lib/store";
+import { requireAccount, getApplications } from "@/lib/store";
 
 export const metadata: Metadata = { title: "Applications" };
 const REPLIED = new Set(["interview", "offer", "rejected"]);
 
 export default async function Applications() {
-  const account = await getAccount();
-  if (!account) redirect("/setup");
+  const account = await requireAccount();
   const rows = await getApplications(account.userId);
   if (!rows.length) return (
     <div className="wrap today"><section><h1>No applications yet.</h1><p className="sub">Jobs you approve land here, with the CV and letter ready to send.</p><Link className="button primary big" href="/review">Review jobs</Link></section></div>

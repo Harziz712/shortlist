@@ -12,13 +12,13 @@ npm run demo   # try it with made-up jobs
 npm run dev    # the real thing
 ```
 
-Open http://localhost:3000. No database to install: it uses Postgres built into the app and saves to `.data/`. Delete that folder to start again.
+Open http://localhost:3000. You start as a new person: upload a CV, check what was read, and choose the jobs you want. Nothing is filled in beforehand.
 
-Fill in your details on the Setup page. To start from a file instead, copy `data/profile.example.json` to `data/profile.json` before the first run. That file and `.data/` are ignored by git, so your details stay on your computer.
+On your own computer there's no sign-in and no database to install. Everything is saved in `.data/`. To start again, use "Erase everything" in Setup.
 
 ### Optional: AI
 
-Copy `.env.example` to `apps/web/.env.local` and add an Anthropic API key. This turns on "Rewrite with AI" and filling in Setup from an uploaded CV. Both send your CV details to Anthropic, and usage is billed to your key. Without a key, letters come from a template.
+Copy `.env.example` to `apps/web/.env.local` and add an Anthropic API key. This turns on AI letters and more accurate CV reading. Both send your CV details to Anthropic, and usage is billed to your key. Without a key, CVs are read by simple rules and letters come from a template.
 
 ## How it's organised
 
@@ -43,6 +43,6 @@ Run `npm run check` before committing.
 - Himalayas jobs keep their own apply link and a visible link back, and are removed when they expire, as [their API terms](https://himalayas.app/terms#api) ask.
 - No LinkedIn or Indeed automation.
 
-## Before putting it online
+## Putting it online
 
-It has no sign-in and only listens on your own computer. Before hosting it: add accounts (`currentUserId()` in `apps/web/src/lib/env.ts` is the one place to change), set `DATABASE_URL`, move searching to a background worker, and add privacy terms and data deletion. Ask Himalayas about automated applying in a product with many users.
+See [docs/deploy.md](docs/deploy.md).

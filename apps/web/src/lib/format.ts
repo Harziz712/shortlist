@@ -1,3 +1,5 @@
+import { utcOffset } from "@landoro/core";
+
 export function ago(date: Date | null): string {
   if (!date) return "Date not given";
   const days = Math.floor((Date.now() - date.getTime()) / 86_400_000);
@@ -9,8 +11,8 @@ export function ago(date: Date | null): string {
 export const SOURCE_LINKS = { himalayas: "View on Himalayas", greenhouse: "View on Greenhouse", lever: "View on Lever", ashby: "View on Ashby", sample: "Sample listing" } as const;
 export const VERDICTS = { yes: "Open to you", unclear: "Check location", no: "Not open to you" } as const;
 
-export function when(date: Date, utcOffset: number): string {
-  const local = (d: Date) => new Date(d.getTime() + utcOffset * 3_600_000);
+export function when(date: Date, timeZone: string): string {
+  const local = (d: Date) => new Date(d.getTime() + utcOffset(timeZone, d) * 3_600_000);
   const day = (d: Date) => local(d).toISOString().slice(0, 10);
   const time = local(date).toISOString().slice(11, 16);
   if (day(date) === day(new Date())) return `Today ${time}`;

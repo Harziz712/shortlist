@@ -37,13 +37,15 @@ async function store(found: Job[], account: Account) {
     .where(and(eq(matches.userId, account.userId), inArray(jobs.dedupeKey, keys)));
   const taken = new Map(seen.map((s) => [s.key, s.jobId]));
   const rows = await d.select().from(jobs).where(inArray(jobs.dedupeKey, keys));
+  const fresh: (typeof matches.$inferInsert)[] = [];
   for (const row of rows) {
     if (taken.has(row.dedupeKey)) continue; // already matched, here or on another site
     const result = evaluate(row, account);
     if (!result) continue;
     taken.set(row.dedupeKey, row.id);
-    await d.insert(matches).values({ userId: account.userId, jobId: row.id, ...result }).onConflictDoNothing();
+    fresh.push({ userId: account.userId, jobId: row.id, ...result });
   }
+  for (let i = 0; i < fresh.length; i += 100) await d.insert(matches).values(fresh.slice(i, i + 100)).onConflictDoNothing();
 }
 
 /** Re-judges undecided jobs after the profile or tracks change. Decided ones are left alone. */
@@ -56,6 +58,9 @@ export async function rematch(account: Account) {
     if (result) await d.update(matches).set(result).where(and(eq(matches.userId, account.userId), eq(matches.jobId, job.id), eq(matches.status, "new")));
   }
 }
+
+/** Each title is two requests to the job site, a second apart. */
+const MAX_TITLES = 10;
 
 const running = new Map<string, Promise<SearchReport>>();
 
@@ -83,7 +88,7 @@ async function run(account: Account): Promise<SearchReport> {
   if (process.env.LANDORO_DEMO) {
     await gather("Samples", async () => sampleJobs());
   } else {
-    const titles = [...new Set(account.tracks.filter((t) => t.enabled).flatMap((t) => t.titles))];
+    const titles = [...new Set(account.tracks.filter((t) => t.enabled).flatMap((t) => t.titles))].slice(0, MAX_TITLES);
     await gather("Himalayas", () => searchHimalayas(titles, account.profile.country.code));
     for (const board of await listBoards(account.userId)) await gather(board.company, () => fetchBoard(board));
   }

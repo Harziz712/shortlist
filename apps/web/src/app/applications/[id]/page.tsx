@@ -2,12 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CopyButton, MarkApplied, StatusSelect } from "@/components/status";
 import { SOURCE_LINKS } from "@/lib/format";
-import { getAccount, getMatch } from "@/lib/store";
+import { requireAccount, getMatch } from "@/lib/store";
 
 export default async function Application({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
-  const account = await getAccount();
-  const row = account && Number.isInteger(id) ? await getMatch(account.userId, id) : null;
+  const account = await requireAccount();
+  const row = Number.isInteger(id) ? await getMatch(account.userId, id) : null;
   if (!row?.match.draft || !row.match.approvedAt) notFound();
   const { job, match } = row;
   const letter = row.match.draft.coverLetter;

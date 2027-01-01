@@ -1,8 +1,9 @@
-import { findSkills, profileSkills } from "./skills";
+import { askedSkills, findSkills, markSkills, profileSkills } from "./skills";
+import { utcOffset } from "./time";
 import type { Bullet, Draft, Experience, Job, Profile, Track } from "./types";
 
 const relevance = (bullet: Bullet, asked: Set<string>) =>
-  findSkills(`${bullet.label ?? ""} ${bullet.text}`).filter((s) => asked.has(s)).length;
+  markSkills(`${bullet.label ?? ""} ${bullet.text}`, [...asked]).reduce((n, s) => n + s.skills.length, 0);
 
 /** Most relevant first; ties keep the order the person wrote them in. */
 function rank(bullets: Bullet[], asked: Set<string>): Bullet[] {
@@ -10,6 +11,12 @@ function rank(bullets: Bullet[], asked: Set<string>): Bullet[] {
     .map((b, i) => ({ b, i, r: relevance(b, asked) }))
     .sort((x, y) => y.r - x.r || x.i - y.i)
     .map(({ b }) => b);
+}
+
+/** "At Example Shop" for a job, "On Budget tracker" for a project. */
+function introduce(e: Experience, isProject: boolean): string {
+  const short = (s: string) => s.split(/,| \(| [–—-] /)[0]!.trim();
+  return isProject ? `On ${short(e.title)}` : e.company ? `At ${short(e.company)}` : `As ${short(e.title)}`;
 }
 
 function sentence(bullet: Bullet): string {
@@ -23,8 +30,8 @@ function sentence(bullet: Bullet): string {
  * and reorders, so it cannot add experience the person doesn't have.
  */
 export function writeDraft(job: Job, profile: Profile, track: Track): Draft {
-  const asked = new Set(findSkills(`${job.title}\n${job.description}`));
-  const has = (item: string) => findSkills(item).some((s) => asked.has(s));
+  const asked = new Set(askedSkills(job, profile));
+  const has = (item: string) => asked.has(item) || findSkills(item).some((s) => asked.has(s));
 
   const skills = profile.skills
     .map((g, i) => ({ g: { ...g, items: [...g.items].sort((a, b) => Number(has(b)) - Number(has(a))) }, i, n: g.items.filter(has).length }))
@@ -44,8 +51,9 @@ export function writeDraft(job: Job, profile: Profile, track: Track): Draft {
     .sort((a, b) => b.r - a.r || a.order - b.order)
     .filter((p, i) => i === 0 || p.r > 0)
     .slice(0, 2)
-    .map(({ e, b }) => `${e.intro ?? `At ${e.company}`}, ${sentence(b)}`);
+    .map(({ e, b }) => `${e.intro ?? introduce(e, profile.projects.includes(e))}, ${sentence(b)}`);
 
+  const offset = utcOffset(profile.timeZone);
   const mine = profileSkills(profile);
   const shared = [...asked].filter((s) => mine.has(s)).slice(0, 4);
   const which = shared.length > 1 ? "all of which" : "which";
@@ -55,10 +63,10 @@ export function writeDraft(job: Job, profile: Profile, track: Track): Draft {
     `Hello ${job.company} team,`,
     `I’d like to apply for the ${job.title} role.${list ? ` It asks for ${list}, ${which} I’ve worked with.` : ""}`,
     proof.join("\n\n"),
-    `I work remotely from ${profile.city}, ${profile.country.name} (UTC${profile.utcOffset >= 0 ? "+" : ""}${profile.utcOffset}). ${profile.availability}`.trim(),
+    `I work remotely from ${[profile.city, profile.country.name].filter(Boolean).join(", ")} (UTC${offset >= 0 ? "+" : ""}${offset}). ${profile.availability}`.trim(),
     `Thank you for reading. I’d be glad to talk through any of this.`,
     profile.name,
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 
   return { summary: track.summary || profile.summary, skills, experience, projects, coverLetter, writtenBy: "template" };
 }

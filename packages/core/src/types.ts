@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isTimeZone } from "./time";
 
 export const bulletSchema = z.object({
   id: z.string(),
@@ -24,7 +25,8 @@ export const profileSchema = z.object({
   city: z.string(),
   /** Country the person works from. Drives the eligibility check. */
   country: z.object({ code: z.string().length(2), name: z.string() }),
-  utcOffset: z.number(),
+  /** IANA name such as Africa/Lagos, so daylight saving is handled for us. */
+  timeZone: z.string().refine(isTimeZone, "Unknown time zone"),
   links: z.array(z.object({ label: z.string(), url: z.string() })),
   yearsExperience: z.number().min(0),
   availability: z.string(),

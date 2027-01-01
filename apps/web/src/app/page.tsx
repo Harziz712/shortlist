@@ -2,8 +2,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SearchButton } from "@/components/frame";
 import { plural, when } from "@/lib/format";
+import { Landing } from "@/components/landing";
+import { currentUser, isLocal } from "@/lib/auth";
 import { approvedToday, getAccount, getApplications, getFilteredOut, getQueue, recentEvents } from "@/lib/store";
 
+const HIDDEN = new Set(["ai"]);
 const SAID: Record<string, string> = {
   approved: "You approved", skipped: "You skipped", applied: "Applied for", interview: "Interview for", offer: "Offer for", rejected: "Not selected for",
 };
@@ -18,9 +21,12 @@ function describe(kind: string, detail: string): string {
   }
 }
 
+/** A search visits job sites one at a time, which takes a while. */
+export const maxDuration = 120;
+
 export default async function Today() {
   const account = await getAccount();
-  if (!account) redirect("/setup");
+  if (!account) return (await currentUser()) && !isLocal() ? redirect("/welcome") : <Landing start={isLocal() ? "/welcome" : "/signup"} signIn={!isLocal()} />;
   const [queue, out, sent, today, events] = await Promise.all([
     getQueue(account), getFilteredOut(account), getApplications(account.userId), approvedToday(account), recentEvents(account.userId),
   ]);
@@ -46,7 +52,7 @@ export default async function Today() {
         <section aria-labelledby="lately">
           <h2 id="lately">Lately</h2>
           <ul className="log">
-            {events.map((e) => <li key={e.id}><time dateTime={e.at.toISOString()}>{when(e.at, account.profile.utcOffset)}</time><span>{describe(e.kind, e.detail)}</span></li>)}
+            {events.filter((e) => !HIDDEN.has(e.kind)).map((e) => <li key={e.id}><time dateTime={e.at.toISOString()}>{when(e.at, account.profile.timeZone)}</time><span>{describe(e.kind, e.detail)}</span></li>)}
           </ul>
         </section>
       )}

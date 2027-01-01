@@ -49,7 +49,13 @@ export async function searchHimalayas(
       if (!first) await new Promise((r) => setTimeout(r, pauseMs));
       first = false;
       const params = new URLSearchParams({ q, country: countryCode, sort: "recent", page: String(page) });
-      const jobs = parseHimalayas(await getJson(`${SEARCH}?${params}`, fetcher));
+      let jobs: Job[];
+      try {
+        jobs = parseHimalayas(await getJson(`${SEARCH}?${params}`, fetcher));
+      } catch (error) {
+        if (found.size) return [...found.values()]; // keep what we already have
+        throw error;
+      }
       if (!jobs.length) break;
       for (const job of jobs) found.set(job.externalId, job);
     }

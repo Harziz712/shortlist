@@ -1,4 +1,4 @@
-import { findSkills, profileSkills } from "./skills";
+import { askedSkills, profileSkills } from "./skills";
 import type { Job, Profile, Score, Track } from "./types";
 
 const FILLER = new Set(["and", "or", "the", "a", "of", "for", "with", "remote", "senior", "junior", "mid", "level", "sr", "jr", "i", "ii", "iii"]);
@@ -44,7 +44,7 @@ export function scoreJob(job: Job, profile: Profile, track: Track, now = new Dat
   const fit = Math.max(...track.titles.map((t) => titleFit(job.title, t)));
 
   const mine = profileSkills(profile);
-  const asked = findSkills(`${job.title}\n${job.description}`);
+  const asked = askedSkills(job, profile);
   const matchedSkills = asked.filter((s) => mine.has(s));
   const missingSkills = asked.filter((s) => !mine.has(s));
   // Posts that name fewer than four skills tell us little, so they can't earn full marks.

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import seed from "./fixtures/profile";
 import {
   bestScore, checkEligibility, dedupeKey, detectBoard, findSkills, htmlToText, parseAshby, parseGreenhouse, parseHimalayas,
-  parseLever, requiredYears, searchHimalayas, titleFit, unsupportedClaims, markSkills, writeDraft, type Job,
+  parseLever, readCvText, requiredYears, utcOffset, searchHimalayas, titleFit, unsupportedClaims, markSkills, writeDraft, type Job, type Profile,
 } from "../src";
 
 const { profile, tracks } = seed;
@@ -132,4 +132,54 @@ describe("highlighting", () => {
     expect(parts.filter((p) => p.skills.length)).toEqual([{ text: "Next.js", skills: ["Next.js", "React"] }]);
   });
   it("handles empty text", () => expect(markSkills("", ["React"])).toEqual([]));
+});
+
+describe("people anywhere", () => {
+  const from = (code: string, name: string, timeZone: string) => ({ country: { code, name }, timeZone });
+  const check = (who: ReturnType<typeof from>, over: Partial<Job>) => checkEligibility(job(over), who).verdict;
+  const us = from("US", "United States", "America/New_York"), de = from("DE", "Germany", "Europe/Berlin"), br = from("BR", "Brazil", "America/Sao_Paulo"), inn = from("IN", "India", "Asia/Kolkata");
+  it("knows what each region includes", () => {
+    expect(check(us, { locationText: "Remote - US" })).toBe("yes");
+    expect(check(us, { description: "You must be authorized to work in the United States." })).not.toBe("no");
+    expect(check(de, { allowedLocations: ["European Union"] })).toBe("yes");
+    expect(check(de, { locationText: "Remote, EMEA" })).toBe("yes");
+    expect(check(br, { locationText: "Remote, LATAM" })).toBe("yes");
+    expect(check(inn, { locationText: "Remote (APAC)" })).toBe("yes");
+    expect(check(inn, { locationText: "Remote - US" })).toBe("no");
+    expect(check(us, { description: "Contact us to apply." })).toBe("unclear");
+  });
+  it("reads half-hour time zones", () => expect(utcOffset("Asia/Kolkata")).toBe(5.5));
+  it("matches skills from the person's own list", () => {
+    const nurse: Profile = { ...profile, skills: [{ group: "Skills", items: ["Patient triage"] }], summary: "", experience: [], projects: [] };
+    const s = bestScore(job({ title: "Nurse", description: "Patient triage by phone" }), nurse, [{ id: "n", name: "Nurse", titles: ["Nurse"], summary: "", minScore: 0, enabled: true }])!;
+    expect(s.matchedSkills).toEqual(["Patient triage"]);
+    expect(writeDraft(job(), { ...nurse, skills: [] }, tracks[0]!).coverLetter).not.toMatch(/undefined|\n\n\n/);
+  });
+});
+
+describe("reading a CV", () => {
+  const cv = readCvText([`MARIA SANTOS
+Manila, Philippines | maria@example.com | +63 912 345 6789 | linkedin.com/in/mariasantos
+Profile
+Support lead with 5 years of experience helping online shoppers and training new
+staff.
+Work Experience
+Customer Support Lead
+Brightcart, Jan 2021 - Present
+• Ran a team of six covering live chat and email in
+Zendesk.
+• Cut first reply time from 9 hours to 2.
+Support Agent at Shoply 2018 – 2020
+- Answered 60 tickets a day.
+Skills
+Zendesk, Intercom, Excel (pivot tables, charts), Tagalog
+Education
+BA Communication, University of the Philippines, 2018`]);
+  it("finds the person", () => expect(cv).toMatchObject({ name: "Maria Santos", email: "maria@example.com", phone: "+63 912 345 6789", city: "Manila", country: { code: "PH" }, yearsExperience: 5, links: [{ url: "https://linkedin.com/in/mariasantos" }] }));
+  it("finds the jobs and joins wrapped lines", () => {
+    expect(cv.experience.map((e) => [e.title, e.company, e.dates])).toEqual([["Customer Support Lead", "Brightcart", "Jan 2021 - Present"], ["Support Agent", "Shoply", "2018 – 2020"]]);
+    expect(cv.experience[0]!.bullets.map((b) => b.text)).toEqual(["Ran a team of six covering live chat and email in Zendesk.", "Cut first reply time from 9 hours to 2."]);
+  });
+  it("finds skills and keeps brackets together", () => expect(cv.skills).toEqual([{ group: "Skills", items: ["Zendesk", "Intercom", "Excel (pivot tables, charts)", "Tagalog"] }]));
+  it("copes with an unreadable layout", () => expect(readCvText(["hello"])).toMatchObject({ name: "", experience: [], country: null }));
 });

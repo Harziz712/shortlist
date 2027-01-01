@@ -1,12 +1,41 @@
+import { utcOffset } from "./time";
 import type { Eligibility, Job, Profile } from "./types";
 
 const ANYWHERE = /^(worldwide|global|globally|anywhere|international|remote)$/i;
-const REGIONS: Record<string, string[]> = {
-  NG: ["africa", "west africa", "sub-saharan africa", "emea", "middle east and africa"],
-  GH: ["africa", "west africa", "sub-saharan africa", "emea", "middle east and africa"],
-  KE: ["africa", "east africa", "sub-saharan africa", "emea", "middle east and africa"],
-  ZA: ["africa", "southern africa", "sub-saharan africa", "emea", "middle east and africa"],
+
+const EU = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(" ");
+const CONTINENTS: Record<string, string[]> = {
+  africa: "DZ AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ EG GQ ER SZ ET GA GM GH GN GW KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG TN UG ZM ZW".split(" "),
+  europe: [...EU, ..."AL AD BY BA GB IS XK LI MD MC ME MK NO RU SM RS CH TR UA VA".split(" ")],
+  "latin america": "AR BO BR CL CO CR CU DO EC SV GT HN MX NI PA PY PE PR UY VE".split(" "),
+  "north america": ["US", "CA", "MX"],
+  asia: "AF AM AZ BD BT BN KH CN GE HK IN ID JP KZ KG LA MO MY MV MN MM NP KP PK PH SG KR LK TW TJ TH TL TM UZ VN".split(" "),
+  oceania: "AU NZ FJ PG WS TO VU".split(" "),
+  "middle east": "BH EG IR IQ IL JO KW LB OM PS QA SA SY AE YE".split(" "),
 };
+const ALSO_CALLED: Record<string, string[]> = {
+  US: ["us", "usa", "u.s.", "u.s.a.", "u.s", "united states", "united states of america"],
+  GB: ["uk", "united kingdom", "great britain", "england"],
+  AE: ["uae", "united arab emirates"],
+};
+
+/** Every name a listing might use for a place that includes this country. */
+export function placesIncluding(country: { code: string; name: string }): string[] {
+  const inside = Object.entries(CONTINENTS).filter(([, codes]) => codes.includes(country.code)).map(([name]) => name);
+  const has = (name: string) => inside.includes(name);
+  return [
+    country.name.toLowerCase(),
+    ...(ALSO_CALLED[country.code] ?? []),
+    ...inside,
+    ...(EU.includes(country.code) ? ["eu", "european union", "eea"] : []),
+    ...(has("europe") || has("africa") || has("middle east") ? ["emea"] : []),
+    ...(has("africa") || has("middle east") ? ["middle east and africa", "mea"] : []),
+    ...(has("africa") && !["DZ", "EG", "LY", "MA", "TN", "SD"].includes(country.code) ? ["sub-saharan africa"] : []),
+    ...(has("asia") || has("oceania") ? ["apac", "asia-pacific", "asia pacific"] : []),
+    ...(has("latin america") ? ["latam", "south america"] : []),
+    ...(has("north america") || has("latin america") ? ["americas"] : []),
+  ];
+}
 
 /** Places that, named beside "remote", mean "only from here". */
 const PLACES =
@@ -35,13 +64,17 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
  * "no" needs evidence. When the post doesn't say, the answer is "unclear", and
  * the person decides.
  */
-export function checkEligibility(job: Job, profile: Pick<Profile, "country" | "utcOffset">): Eligibility {
+export function checkEligibility(job: Job, profile: Pick<Profile, "country" | "timeZone">): Eligibility {
   const { country } = profile;
-  const regions = REGIONS[country.code] ?? [];
-  const isMine = (place: string) =>
-    same(place, country.name) || same(place, country.code) || regions.includes(place.trim().toLowerCase());
+  const mine = placesIncluding(country);
+  const isMine = (place: string) => {
+    const p = place.trim().toLowerCase().replace(/^the /, "");
+    return mine.includes(p) || same(p, country.code);
+  };
+  // Short forms such as "US" are matched with their capitals, so "contact us" isn't a country.
+  const minePattern = mine.map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const mentionsMine = (text: string) =>
-    new RegExp(`\\b(?:${[country.name, ...regions].join("|")})\\b`, "i").test(text);
+    minePattern.some((m, i) => (mine[i]!.length <= 4 ? new RegExp(`(?<![\\w.])${m.toUpperCase()}(?!\\w)`) : new RegExp(`\\b${m}\\b`, "i")).test(text));
 
   if (job.workplace === "onsite" || job.workplace === "hybrid") {
     const label = job.workplace === "onsite" ? "On-site" : "Hybrid";
@@ -69,12 +102,13 @@ export function checkEligibility(job: Job, profile: Pick<Profile, "country" | "u
   if (!mentionsMine(job.locationText)) {
     for (const pattern of RESTRICTED) {
       const hit = job.description.match(pattern);
-      if (hit) return { verdict: "no", reason: `The post says: “${hit[0].replace(/\s+/g, " ").trim()}”` };
+      if (hit && !isMine(hit[1]!)) return { verdict: "no", reason: `The post says: “${hit[0].replace(/\s+/g, " ").trim()}”` };
     }
   }
 
+  const offset = utcOffset(profile.timeZone);
   const offClock =
-    job.allowedUtcOffsets.length > 0 && !job.allowedUtcOffsets.some((o) => Math.abs(o - profile.utcOffset) < 0.01);
+    job.allowedUtcOffsets.length > 0 && !job.allowedUtcOffsets.some((o) => Math.abs(o - offset) < 0.01);
   if (offClock) return { verdict: "unclear", reason: "Open by country, but your time zone isn’t on their list" };
 
   if (mentionsMine(job.locationText)) return { verdict: "yes", reason: `Location says ${job.locationText}` };

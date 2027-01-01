@@ -1,4 +1,7 @@
 export * from "./types";
+export * from "./time";
+export * from "./cv";
+export * from "./presets";
 export * from "./text";
 export * from "./skills";
 export * from "./eligibility";

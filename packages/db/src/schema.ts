@@ -1,15 +1,23 @@
 import { boolean, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import type { BoardProvider, Draft, Eligibility, Job, Profile, SourceId } from "@landoro/core";
 
-/** Every personal table carries userId, so adding accounts later needs no migration of the data model. */
+/**
+ * Every personal table carries userId. Row level security is on with no
+ * policies, so Supabase's public API can't read any of these tables; only our
+ * server, which connects as the owner, can.
+ */
 const when = (name: string) => timestamp(name, { withTimezone: true });
 
 export const profiles = pgTable("profiles", {
   userId: text("user_id").primaryKey(),
   data: jsonb("data").$type<Profile>().notNull(),
   dailyLimit: integer("daily_limit").notNull().default(20),
+  /** Hour of the person's day to search for them, or null for only when they ask. */
+  searchHour: integer("search_hour"),
+  /** Their calendar day of the last automatic search, so it runs once a day. */
+  lastAutoSearch: text("last_auto_search"),
   updatedAt: when("updated_at").notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const tracks = pgTable("tracks", {
   id: text("id").primaryKey(),
@@ -19,7 +27,7 @@ export const tracks = pgTable("tracks", {
   summary: text("summary").notNull().default(""),
   minScore: integer("min_score").notNull().default(50),
   enabled: boolean("enabled").notNull().default(true),
-}, (t) => [index("tracks_user").on(t.userId)]);
+}, (t) => [index("tracks_user").on(t.userId)]).enableRLS();
 
 export const boards = pgTable("boards", {
   id: serial("id").primaryKey(),
@@ -27,7 +35,7 @@ export const boards = pgTable("boards", {
   provider: text("provider").$type<BoardProvider>().notNull(),
   token: text("token").notNull(),
   company: text("company").notNull(),
-}, (t) => [uniqueIndex("boards_unique").on(t.userId, t.provider, t.token)]);
+}, (t) => [uniqueIndex("boards_unique").on(t.userId, t.provider, t.token)]).enableRLS();
 
 /** Jobs are shared: fetched once, matched against many people. */
 export const jobs = pgTable("jobs", {
@@ -49,7 +57,7 @@ export const jobs = pgTable("jobs", {
   postedAt: when("posted_at"),
   expiresAt: when("expires_at"),
   firstSeenAt: when("first_seen_at").notNull().defaultNow(),
-}, (t) => [uniqueIndex("jobs_source_external").on(t.source, t.externalId), index("jobs_dedupe").on(t.dedupeKey)]);
+}, (t) => [uniqueIndex("jobs_source_external").on(t.source, t.externalId), index("jobs_dedupe").on(t.dedupeKey)]).enableRLS();
 
 export const STATUSES = ["new", "skipped", "approved", "applied", "interview", "offer", "rejected"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -69,7 +77,7 @@ export const matches = pgTable("matches", {
   draft: jsonb("draft").$type<Draft>(),
   approvedAt: when("approved_at"),
   appliedAt: when("applied_at"),
-}, (t) => [primaryKey({ columns: [t.userId, t.jobId] }), index("matches_queue").on(t.userId, t.status, t.score)]);
+}, (t) => [primaryKey({ columns: [t.userId, t.jobId] }), index("matches_queue").on(t.userId, t.status, t.score)]).enableRLS();
 
 export const events = pgTable("events", {
   id: serial("id").primaryKey(),
@@ -78,4 +86,4 @@ export const events = pgTable("events", {
   kind: text("kind").notNull(),
   detail: text("detail").notNull(),
   at: when("at").notNull().defaultNow(),
-}, (t) => [index("events_user").on(t.userId, t.at)]);
+}, (t) => [index("events_user").on(t.userId, t.at)]).enableRLS();

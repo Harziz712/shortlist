@@ -1,26 +1,42 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { extractText, getDocumentProxy } from "unpdf";
 import { z } from "zod";
 import { boards, STATUSES } from "@landoro/db";
-import { detectBoard, profileSchema, readCvWithAi, trackSchema, writeDraftWithAi, type Profile } from "@landoro/core";
-import { aiConfig, currentUserId, db } from "./env";
+import { COUNTRIES, detectBoard, profileSchema, readCvText, readCvWithAi, trackSchema, writeDraftWithAi, type Profile } from "@landoro/core";
+import { requireUser } from "./auth";
+import { aiConfig, autoSearchReady, db } from "./env";
 import { findJobs, rematch } from "./discover";
 import { blankProfile } from "./blank";
-import { approvedToday, draftFor, getAccount, getMatch, logEvent, saveProfile, saveTracks, updateMatch } from "./store";
+import { accountOf, approvedToday, countEvents, draftFor, getAccount, getMatch, listBoards, logEvent, saveProfile, saveTracks, updateMatch } from "./store";
 
 export interface Result { ok: boolean; message: string }
-const fail = (error: unknown): Result => ({ ok: false, message: error instanceof Error ? error.message : "Something went wrong. Try again." });
+/** A problem worth telling the person about. Anything else is logged and kept vague. */
+class Problem extends Error {}
+function fail(error: unknown): Result {
+  unstable_rethrow(error); // redirects travel as errors
+  if (error instanceof Problem) return { ok: false, message: error.message };
+  console.error(error);
+  return { ok: false, message: "Something went wrong. Try again." };
+}
+const isDemo = Boolean(process.env.LANDORO_DEMO);
+
+/** AI costs real money per use, so each person gets a fair share a day. */
+async function useAi(userId: string) {
+  if ((await countEvents(userId, "ai", new Date(Date.now() - 86_400_000))) >= 30) throw new Problem("You’ve used today’s AI writing. It comes back tomorrow.");
+  await logEvent(userId, "ai", "");
+}
+
 const idSchema = z.coerce.number().int().positive();
 
 async function load(jobId: unknown) {
   const account = await getAccount();
-  if (!account) throw new Error("Finish setup first.");
+  if (!account) throw new Problem("Finish setup first.");
   const row = await getMatch(account.userId, idSchema.parse(jobId));
-  if (!row) throw new Error("That job is no longer available.");
+  if (!row) throw new Problem("That job is no longer available.");
   return { account, row, userId: account.userId, id: row.job.id };
 }
 
@@ -28,6 +44,8 @@ export async function searchNow(): Promise<Result> {
   try {
     const account = await getAccount();
     if (!account) return { ok: false, message: "Finish setup first." };
+    if (!isDemo && (await countEvents(account.userId, "search", new Date(Date.now() - 10 * 60_000))))
+      return { ok: false, message: "You searched a few minutes ago. New jobs take a while to appear, so try again in 10 minutes." };
     const { checked, waiting, problems } = await findJobs(account);
     revalidatePath("/", "layout");
     const summary = `Checked ${checked} jobs. ${waiting} to review.`;
@@ -70,6 +88,7 @@ export async function rewriteWithAi(jobId: number): Promise<Result> {
     if (row.match.status !== "new") return { ok: false, message: "Approved applications can’t be edited." };
     const track = account.tracks.find((t) => t.id === row.match.trackId) ?? account.tracks[0];
     if (!track) return { ok: false, message: "Add a job track in Setup first." };
+    await useAi(userId);
     await updateMatch(userId, id, { draft: await writeDraftWithAi(config, row.job, account.profile, track) });
     revalidatePath("/", "layout");
     return { ok: true, message: "Rewritten. Read it through before you approve." };
@@ -110,7 +129,7 @@ export async function setStatus(jobId: number, status: string): Promise<Result> 
   }
 }
 
-const setupSchema = z.object({ profile: profileSchema, tracks: z.array(trackSchema).min(1), dailyLimit: z.number().int().min(1).max(100) });
+const setupSchema = z.object({ profile: profileSchema, tracks: z.array(trackSchema).min(1).max(8), dailyLimit: z.number().int().min(1).max(100), searchHour: z.number().int().min(0).max(23).nullable() });
 
 export async function saveSetup(input: unknown): Promise<Result> {
   const parsed = setupSchema.safeParse(input);
@@ -119,12 +138,16 @@ export async function saveSetup(input: unknown): Promise<Result> {
     return { ok: false, message: `Something is missing or not valid: ${where}` };
   }
   try {
-    const { profile, tracks, dailyLimit } = parsed.data;
+    const { tracks, dailyLimit, searchHour } = parsed.data;
+    const country = COUNTRIES.find((c) => c.code === parsed.data.profile.country.code);
+    if (!country) return { ok: false, message: "Choose the country you work from." };
+    const profile = { ...parsed.data.profile, country };
     if (!profile.name || !profile.email) return { ok: false, message: "Add your name and email." };
-    const userId = await currentUserId();
-    await saveProfile(userId, profile, dailyLimit);
+    if (JSON.stringify(parsed.data).length > 200_000) return { ok: false, message: "That’s too much text. Shorten your work history." };
+    const userId = (await requireUser()).id;
+    await saveProfile(userId, profile, dailyLimit, autoSearchReady() ? searchHour : null);
     await saveTracks(userId, tracks);
-    const account = await getAccount();
+    const account = await accountOf(userId);
     if (account) await rematch(account);
     revalidatePath("/", "layout");
     return { ok: true, message: "Saved" };
@@ -135,21 +158,26 @@ export async function saveSetup(input: unknown): Promise<Result> {
 
 export async function readCv(form: FormData): Promise<Result & { profile?: Profile }> {
   try {
+    const user = await requireUser();
     const file = form.get("cv");
     if (!(file instanceof File) || !file.size) return { ok: false, message: "Choose a PDF first." };
     if (file.size > 5_000_000) return { ok: false, message: "That file is over 5 MB. Export a smaller PDF." };
-    const { text } = await extractText(await getDocumentProxy(new Uint8Array(await file.arrayBuffer())), { mergePages: true });
+    const { text: pages } = await extractText(await getDocumentProxy(new Uint8Array(await file.arrayBuffer())), { mergePages: false });
+    const text = pages.join("\n");
     if (text.trim().length < 100) return { ok: false, message: "That PDF has no readable text; it may be a scan. Export it from Word or Google Docs instead." };
-    const current = (await getAccount())?.profile ?? blankProfile;
+    const current = (await accountOf(user.id))?.profile ?? { ...blankProfile, email: user.email };
+    const read = readCvText(pages.slice(0, 12));
+    const basics: Profile = { ...current, ...read, email: read.email || current.email, country: read.country ?? current.country, links: read.links.length ? read.links : current.links };
     const config = aiConfig();
-    if (config) return { ok: true, message: "Filled in from your CV. Check it, then save.", profile: await readCvWithAi(config, text, current) };
-    const email = text.match(/[\w.+-]+@[\w-]+\.[\w.]+/)?.[0];
-    const phone = text.match(/\+\d[\d ()-]{8,16}\d/)?.[0];
-    return {
-      ok: true,
-      message: "Read your contact details only. To fill in the rest from the PDF, add an API key (see the README) or type it in below.",
-      profile: { ...current, email: email ?? current.email, phone: phone ?? current.phone },
-    };
+    if (config) {
+      try {
+        await useAi(user.id);
+        return { ok: true, message: "", profile: await readCvWithAi(config, text, basics) };
+      } catch (error) {
+        console.error("AI reading failed, using the basic reader", error);
+      }
+    }
+    return { ok: true, message: "", profile: basics };
   } catch (error) {
     return error instanceof Error && /PDF/i.test(error.name + error.message) ? { ok: false, message: "That file isn’t a PDF we can open." } : fail(error);
   }
@@ -157,10 +185,12 @@ export async function readCv(form: FormData): Promise<Result & { profile?: Profi
 
 export async function addBoard(_: Result | null, form: FormData): Promise<Result> {
   try {
+    const userId = (await requireUser()).id;
     const board = detectBoard(String(form.get("url") ?? ""));
     if (!board) return { ok: false, message: "Paste a link that starts with job-boards.greenhouse.io, jobs.lever.co or jobs.ashbyhq.com." };
     const company = String(form.get("company") ?? "").trim() || board.token;
-    await (await db()).insert(boards).values({ userId: await currentUserId(), ...board, company }).onConflictDoNothing();
+    if ((await listBoards(userId)).length >= 25) return { ok: false, message: "You can watch up to 25 companies." };
+    await (await db()).insert(boards).values({ userId, ...board, company }).onConflictDoNothing();
     revalidatePath("/setup");
     return { ok: true, message: `Added ${company}. It’s included in your next search.` };
   } catch (error) {
@@ -170,6 +200,6 @@ export async function addBoard(_: Result | null, form: FormData): Promise<Result
 
 export async function removeBoard(form: FormData): Promise<void> {
   const id = idSchema.parse(form.get("id"));
-  await (await db()).delete(boards).where(and(eq(boards.id, id), eq(boards.userId, await currentUserId())));
+  await (await db()).delete(boards).where(and(eq(boards.id, id), eq(boards.userId, (await requireUser()).id)));
   revalidatePath("/setup");
 }

@@ -1,45 +1,45 @@
 import "server-only";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { z } from "zod";
+import { cache } from "react";
+import { redirect } from "next/navigation";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, ne, or } from "drizzle-orm";
 import { boards, events, jobs, matches, profiles, tracks, type Status } from "@landoro/db";
-import { profileSchema, trackSchema, writeDraft, type Draft, type Profile, type Track } from "@landoro/core";
-import { currentUserId, db, ROOT } from "./env";
+import { localMidnight, writeDraft, type Draft, type Profile, type Track } from "@landoro/core";
+import { currentUser, requireUser } from "./auth";
+import { db } from "./env";
 
-export interface Account { userId: string; profile: Profile; dailyLimit: number; tracks: Track[] }
+export interface Account { userId: string; profile: Profile; dailyLimit: number; searchHour: number | null; tracks: Track[] }
 
-const seedSchema = z.object({ profile: profileSchema, tracks: z.array(trackSchema) });
-
-/** On first run, loads data/profile.json if it's there. After that the database is the only source. */
-async function seed(userId: string): Promise<boolean> {
-  const raw = await readFile(path.join(ROOT, "data/profile.json"), "utf8").catch(() => null);
-  if (!raw) return false;
-  const start = seedSchema.parse(JSON.parse(raw));
-  await saveProfile(userId, start.profile, 20);
-  await saveTracks(userId, start.tracks);
-  return true;
-}
-
-export async function getAccount(): Promise<Account | null> {
-  const userId = await currentUserId();
+/** A person's saved setup, or null if they haven't finished it. */
+export async function accountOf(userId: string): Promise<Account | null> {
   const d = await db();
-  let [row] = await d.select().from(profiles).where(eq(profiles.userId, userId));
-  if (!row && (await seed(userId))) [row] = await d.select().from(profiles).where(eq(profiles.userId, userId));
-  if (!row) return null;
-  const mine = await d.select().from(tracks).where(eq(tracks.userId, userId)).orderBy(asc(tracks.name));
-  return { userId, profile: row.data, dailyLimit: row.dailyLimit, tracks: mine };
+  const [[row], mine] = await Promise.all([
+    d.select().from(profiles).where(eq(profiles.userId, userId)),
+    d.select().from(tracks).where(eq(tracks.userId, userId)).orderBy(asc(tracks.name)),
+  ]);
+  return row ? { userId, profile: row.data, dailyLimit: row.dailyLimit, searchHour: row.searchHour, tracks: mine } : null;
 }
 
-export async function saveProfile(userId: string, data: Profile, dailyLimit: number) {
-  const values = { data, dailyLimit, updatedAt: new Date() };
+/** The signed-in person's setup. Asked for by the page and its frame, fetched once. */
+export const getAccount = cache(async (): Promise<Account | null> => {
+  const user = await currentUser();
+  return user ? accountOf(user.id) : null;
+});
+
+/** For private pages: sends visitors to sign in, and new people to set up. */
+export async function requireAccount(): Promise<Account> {
+  await requireUser();
+  return (await getAccount()) ?? redirect("/welcome");
+}
+
+export async function saveProfile(userId: string, data: Profile, dailyLimit: number, searchHour: number | null) {
+  const values = { data, dailyLimit, searchHour, updatedAt: new Date() };
   await (await db()).insert(profiles).values({ userId, ...values }).onConflictDoUpdate({ target: profiles.userId, set: values });
 }
 
 export async function saveTracks(userId: string, next: Track[]) {
   await (await db()).transaction(async (tx) => {
     await tx.delete(tracks).where(eq(tracks.userId, userId));
-    if (next.length) await tx.insert(tracks).values(next.map((t) => ({ ...t, userId })));
+    if (next.length) await tx.insert(tracks).values(next.map((t) => ({ ...t, id: `${userId}:${t.id.split(":").at(-1)}`, userId })));
   });
 }
 
@@ -89,11 +89,8 @@ export async function getApplications(userId: string) {
 
 /** Midnight where the person lives, not where the server is. */
 export async function approvedToday(account: Account): Promise<number> {
-  const offset = account.profile.utcOffset * 3_600_000;
-  const local = new Date(Date.now() + offset);
-  const midnight = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - offset);
   const [row] = await (await db()).select({ n: count() }).from(matches)
-    .where(and(eq(matches.userId, account.userId), gte(matches.approvedAt, midnight)));
+    .where(and(eq(matches.userId, account.userId), gte(matches.approvedAt, localMidnight(account.profile.timeZone))));
   return row?.n ?? 0;
 }
 
@@ -115,4 +112,10 @@ export async function lastSearch(userId: string) {
 /** What happened lately, newest first. */
 export async function recentEvents(userId: string, limit = 8) {
   return (await db()).select().from(events).where(eq(events.userId, userId)).orderBy(desc(events.at)).limit(limit);
+}
+
+/** How many of one kind of event the person has had since a moment. */
+export async function countEvents(userId: string, kind: string, since: Date): Promise<number> {
+  const [row] = await (await db()).select({ n: count() }).from(events).where(and(eq(events.userId, userId), eq(events.kind, kind), gte(events.at, since)));
+  return row?.n ?? 0;
 }

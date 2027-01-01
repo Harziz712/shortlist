@@ -72,6 +72,41 @@ const LEXICON: Record<string, (string | RegExp)[]> = {
   CRM: [/\bCRMs?\b/],
   Notion: [/\bNotion\b/],
   "Google Apps Script": ["apps script"],
+  "Customer support": ["customer support", "customer service", "customer success"],
+  Zendesk: ["zendesk"],
+  Intercom: [/\bIntercom\b/],
+  Excel: [/\bExcel\b/, "microsoft excel"],
+  "Google Sheets": ["google sheets"],
+  "Power BI": ["power bi", "powerbi"],
+  Tableau: [/\bTableau\b/],
+  "Data entry": ["data entry"],
+  "Project management": ["project management"],
+  Scrum: ["scrum"],
+  Jira: ["jira"],
+  Trello: ["trello"],
+  Asana: [/\bAsana\b/],
+  SEO: [/\bSEO\b/],
+  "Google Analytics": ["google analytics", "ga4"],
+  "Google Ads": ["google ads", "adwords"],
+  "Meta Ads": ["meta ads", "facebook ads"],
+  "Email marketing": ["email marketing", "mailchimp", "klaviyo"],
+  "Social media": ["social media"],
+  Copywriting: ["copywriting", "copywriter"],
+  "Content writing": ["content writing", "content writer"],
+  WordPress: ["wordpress"],
+  Shopify: ["shopify"],
+  Webflow: ["webflow"],
+  Photoshop: ["photoshop"],
+  Illustrator: [/\bIllustrator\b/],
+  Canva: [/\bCanva\b/],
+  "Video editing": ["video editing", "premiere pro", "capcut", "davinci resolve"],
+  "User research": ["user research", "ux research"],
+  Prototyping: ["prototyping", "prototypes"],
+  Bookkeeping: ["bookkeeping", "quickbooks", "xero"],
+  Flutter: ["flutter"],
+  Swift: [/\bSwift(?:UI)?\b/],
+  Kotlin: ["kotlin"],
+  Linux: ["linux"],
 };
 
 const PATTERNS = Object.entries(LEXICON).map(([name, aliases]) => ({
@@ -113,7 +148,21 @@ const IMPLIES: Record<string, string[]> = {
 export function profileSkills(profile: Profile): Set<string> {
   const found = new Set(findSkills(profileText(profile)));
   for (const skill of [...found]) for (const extra of IMPLIES[skill] ?? []) found.add(extra);
+  for (const skill of ownSkills(profile)) found.add(skill);
   return found;
+}
+
+const literal = (name: string) => new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`, "gi");
+
+/** Skills from the person's own list that the lexicon doesn't know, for work we have no special knowledge of. */
+function ownSkills(profile: Profile): string[] {
+  return [...new Set(profile.skills.flatMap((g) => g.items))].filter((s) => s.length >= 4 && s.length <= 40 && !findSkills(s).length);
+}
+
+/** What a job asks for: every skill we recognise, plus anything on the person's own list it mentions. */
+export function askedSkills(job: { title: string; description: string }, profile: Profile): string[] {
+  const text = `${job.title}\n${job.description}`;
+  return [...findSkills(text), ...ownSkills(profile).filter((s) => literal(s).test(text))];
 }
 
 export interface Segment { text: string; skills: string[] }
@@ -129,6 +178,10 @@ export function markSkills(text: string, wanted: string[]): Segment[] {
       for (const m of text.matchAll(new RegExp(p.source, p.flags.includes("g") ? p.flags : `${p.flags}g`)))
         for (const skill of proves) hits.push({ start: m.index, end: m.index + m[0].length, skill });
     }
+  }
+  for (const skill of want) {
+    if (skill in LEXICON) continue;
+    for (const m of text.matchAll(literal(skill))) hits.push({ start: m.index, end: m.index + m[0].length, skill });
   }
   const cuts = [...new Set([0, text.length, ...hits.flatMap((h) => [h.start, h.end])])].sort((a, b) => a - b);
   return cuts.slice(0, -1).map((start, i) => {

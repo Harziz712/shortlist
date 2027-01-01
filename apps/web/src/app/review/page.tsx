@@ -1,19 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { markSkills, unsupportedClaims } from "@landoro/core";
 import { Desk, type Paper } from "@/components/desk";
 import { SearchButton } from "@/components/frame";
 import { aiConfig } from "@/lib/env";
 import { ago, plural, SOURCE_LINKS, VERDICTS } from "@/lib/format";
-import { draftFor, getAccount, getFilteredOut, getMatch, getQueue } from "@/lib/store";
+import { draftFor, requireAccount, getFilteredOut, getMatch, getQueue } from "@/lib/store";
 
+export const maxDuration = 120;
 export const metadata: Metadata = { title: "Review" };
 
 export default async function Review({ searchParams }: { searchParams: Promise<{ job?: string; view?: string }> }) {
   const params = await searchParams;
-  const account = await getAccount();
-  if (!account) redirect("/setup");
+  const account = await requireAccount();
   const [queue, out] = await Promise.all([getQueue(account), getFilteredOut(account)]);
 
   if (params.view === "all" || params.view === "filtered") {
